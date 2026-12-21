@@ -169,7 +169,42 @@
       margin-bottom: 14px;
     }
 
-    img { max-width: 100%; border-radius: 10px; margin: 12px 0; border: 1px solid var(--border); }
+    .img-mask-wrap {
+      position: relative;
+      overflow: hidden;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin: 12px 0 6px;
+      --mask-bottom: 25%;
+    }
+
+    .img-mask-wrap img {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      border-radius: 10px;
+      margin: 0;
+      border: 0;
+    }
+
+    .img-mask-wrap.masked img {
+      clip-path: inset(0 0 var(--mask-bottom) 0);
+      transition: clip-path 0.2s ease;
+    }
+
+    .img-mask-wrap.masked::after {
+      content: "تم إخفاء الجزء السفلي أثناء الاختبار";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 8px 12px;
+      background: rgba(11, 15, 23, 0.92);
+      color: var(--accent);
+      font-size: 13px;
+      text-align: center;
+    }
+
     .row { display: flex; gap: 10px; align-items: center; margin: 9px 0; flex-wrap: wrap; }
     input[type="text"], textarea, select {
       width: 100%;
@@ -241,7 +276,15 @@
     <h3>السؤال {{ n + 1 }} ({{ q.get("number", "") }}) — {{ q.get("question", "") }}</h3>
 
     {% if q.get("image") %}
-      <img src="{{ url_for('static', filename=q['image']) }}" alt="صورة السؤال">
+      <div class="img-mask-wrap" id="imgMaskWrap" style="--mask-bottom: 25%;">
+        <img id="qImg" src="{{ url_for('static', filename=q['image']) }}" alt="صورة السؤال">
+      </div>
+      <div class="row" style="margin-top: 6px; margin-bottom: 14px;">
+        <button type="button" class="btn-link btn-secondary" onclick="toggleImgMask()">إخفاء / إظهار الأسفل</button>
+        <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(15)">قص 15%</button>
+        <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(25)">قص 25%</button>
+        <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(35)">قص 35%</button>
+      </div>
     {% endif %}
 
     <form method="post">
@@ -255,6 +298,16 @@
             <span><strong>{{ k }})</strong> {{ v }}</span>
           </label>
         {% endfor %}
+
+      {% elif q.get("type") == "tf" %}
+        <label class="row">
+          <input type="radio" name="choice" value="TRUE" required>
+          <span><strong>True</strong> (صح)</span>
+        </label>
+        <label class="row">
+          <input type="radio" name="choice" value="FALSE" required>
+          <span><strong>False</strong> (خطأ)</span>
+        </label>
 
       {% elif q.get("type") == "matching" %}
         {% for item in (q.get("items") or []) %}
@@ -308,5 +361,18 @@
     </form>
   </div>
   {% endif %}
+
+  <script>
+    function toggleImgMask() {
+      const wrap = document.getElementById("imgMaskWrap");
+      if (wrap) wrap.classList.toggle("masked");
+    }
+    function setMaskPct(pct) {
+      const wrap = document.getElementById("imgMaskWrap");
+      if (!wrap) return;
+      wrap.style.setProperty("--mask-bottom", pct + "%");
+      wrap.classList.add("masked");
+    }
+  </script>
 </body>
 </html>
