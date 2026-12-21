@@ -1,11 +1,308 @@
-{% extends "base.html" %}{% block body %}
-<div class="row"><div style="flex:1"><span class="pill">BANK ANALYSIS</span><h1>{{bank.name}}</h1><p class="muted">تم استخراج {{stats.total}} سؤالًا • بإجابات مسجلة: {{stats.with_answers}}</p></div><a class="btn secondary" href="/">بنك جديد</a></div>
-<div class="grid">
-<div class="stat"><span class="muted">إجمالي الأسئلة</span><b>{{stats.total}}</b></div><div class="stat"><span class="muted">بإجابة معروفة</span><b>{{stats.with_answers}}</b></div><div class="stat"><span class="muted">مجموعات متشابهة</span><b>{{stats.duplicates|length}}</b></div><div class="stat"><span class="muted">مرات الإجابة الأطول*</span><b>{{stats.longest}}</b></div>
-</div>
-<section class="panel"><h2>توزيع الإجابات</h2><p class="muted">يعرض فقط الأسئلة التي استخرج منها مفتاح إجابة واضح.</p><div class="grid">{% for k in ['A','B','C','D'] %}<div class="stat"><span>{{k}}</span><b>{{stats.distribution.get(k,0)}}</b></div>{% endfor %}</div></section>
-<section class="panel"><h2>الموضوعات والكلمات المتكررة</h2>{% for word,count in stats.topics %}<div class="topic"><span>{{word}}</span><b>{{count}}</b></div>{% else %}<p class="muted">لا توجد كلمات كافية للتحليل.</p>{% endfor %}</section>
-<section class="panel"><h2>الأسئلة المتشابهة</h2>{% if stats.duplicates %}{% for group in stats.duplicates %}<div class="topic"><span>الأسئلة: {% for n in group %}{{qs[n].number}}{% if not loop.last %}، {% endif %}{% endfor %}</span><span class="pill">تشابه نصي مرتفع</span></div>{% endfor %}{% else %}<p class="muted">لم يتم العثور على مجموعات تشابه مرتفع وفق العتبة الحالية.</p>{% endif %}</section>
-<div class="row"><a class="btn" href="{{url_for('quiz',bank_id=bank.id)}}">ابدأ امتحانًا تجريبيًا</a><a class="btn secondary" href="{{url_for('flashcards',bank_id=bank.id)}}">كروت المراجعة</a><a class="btn secondary" href="{{url_for('tutor',bank_id=bank.id)}}">المساعد الدراسي</a><a class="btn secondary" href="{{url_for('export',bank_id=bank.id)}}">تصدير CSV</a></div>
-<p class="muted">* طول الاختيار مجرد مؤشر وصفي، وليس قاعدة للتخمين. لا تعتمد على توزيع A/B/C/D للتنبؤ بإجابة سؤال مجهول.</p>
-{% endblock %}
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تحليل البنك - {{ bank["name"] }}</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #192233;
+      --border: #28354d;
+      --text: #e6edf7;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 0 14px 48px;
+      background: radial-gradient(circle at top, #132036 0%, var(--bg) 55%);
+      color: var(--text);
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    }
+
+    .grid-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .stat-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-val { font-size: 22px; font-weight: 800; margin-top: 6px; color: var(--accent); }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    button, .btn {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      color: #06180d;
+      font-weight: 700;
+      border: 0;
+      padding: 10px 16px;
+      border-radius: 10px;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.55);
+    }
+
+    .flash {
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.55);
+      padding: 11px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(40, 53, 77, 0.55);
+      text-align: right;
+    }
+
+    th { color: var(--muted); }
+    a { color: var(--accent); text-decoration: none; }
+    h3, h4 { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <a href="{{ url_for('index') }}">← كل البنوك</a>
+      <h2 style="margin: 6px 0 0;">{{ bank["name"] }}</h2>
+    </div>
+    <div style="color: var(--muted); font-size: 13px;">
+      تاريخ الرفع: {{ bank["created"] }} | إجمالي الأسئلة: <strong>{{ stats.get("total", 0) }}</strong>
+    </div>
+  </div>
+
+  {% with msgs = get_flashed_messages() %}
+    {% if msgs %}
+      {% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <section class="card">
+    <h3>ملخص البنك والتحكم</h3>
+    <div class="grid-stats">
+      <div class="stat-box">
+        <div class="stat-label">إجمالي الأسئلة</div>
+        <div class="stat-val">{{ stats.get("total", 0) }}</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">MCQ بمفاتيح</div>
+        <div class="stat-val">{{ stats.get("with_answers", 0) }}</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">إجمالي المحاولات</div>
+        <div class="stat-val">{{ attempts["n"] if attempts else 0 }}</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">الإجابات الصحيحة</div>
+        <div class="stat-val">{{ attempts["ok"] if attempts else 0 }}</div>
+      </div>
+    </div>
+
+    {% if stats.get("by_type") %}
+      <div class="pill-row">
+        {% for k, v in stats["by_type"].items() %}
+          <span class="pill">النوع <strong>{{ k }}</strong>: {{ v }}</span>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="actions">
+      <a class="btn" href="{{ url_for('quiz', bank_id=bank['id'], n=0) }}">بدء الاختبار</a>
+      <a class="btn btn-secondary" href="{{ url_for('flashcards', bank_id=bank['id']) }}">بطاقات المراجعة</a>
+      <a class="btn btn-secondary" href="{{ url_for('tutor', bank_id=bank['id']) }}">المعلم المحلي</a>
+      <a class="btn btn-secondary" href="{{ url_for('export', bank_id=bank['id']) }}">تصدير CSV</a>
+      <form method="post" action="{{ url_for('reset_quiz', bank_id=bank['id']) }}" onsubmit="return confirm('مسح كل محاولات هذا البنك؟');" style="margin:0;">
+        <button type="submit" class="btn-danger">إعادة تعيين المحاولات</button>
+      </form>
+    </div>
+  </section>
+
+  {% if stats.get("distribution") %}
+    <section class="card">
+      <h3>توزيع اختيارات MCQ الصحيحة</h3>
+      <div class="pill-row">
+        {% for k, v in stats["distribution"].items() %}
+          <span class="pill"><strong>{{ k }}</strong>: {{ v }}</span>
+        {% endfor %}
+      </div>
+      <p style="color: var(--muted); margin: 12px 0 0; font-size: 14px;">
+        الإجابة الأطول هي الصحيحة: <strong>{{ stats.get("longest", 0) }}</strong> | الأطول بشكل فريد: <strong>{{ stats.get("unique_longest", 0) }}</strong>
+      </p>
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h3>الموضوعات والكلمات المتكررة</h3>
+    {% if stats.get("topics") %}
+      <div class="pill-row">
+        {% for word, count in stats["topics"] %}
+          <span class="pill"><strong>{{ word }}</strong> ({{ count }})</span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="color: var(--muted); margin: 0;">لا توجد كلمات كافية للتحليل.</p>
+    {% endif %}
+  </section>
+
+  {% set sc = stats.get("shortcuts", {}) %}
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+      <h3 style="margin:0;">شفرة البنك وثغرات البصمجة (مراجعة سريعة)</h3>
+      <span style="font-size:12px; color:var(--muted);">إشارة إحصائية للمراجعة فقط — لا تغني عن الفهم</span>
+    </div>
+
+    <h4 style="margin: 14px 0 8px;">1) كلمات تميل للإجابة الصحيحة (MCQ Lift)</h4>
+    {% if sc.get("keyword_lifts") %}
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>الكلمة</th>
+              <th>الدقة</th>
+              <th>Lift</th>
+              <th>صح / غلط</th>
+              <th>أمثلة</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in sc["keyword_lifts"] %}
+              <tr>
+                <td><strong>{{ item["word"] }}</strong></td>
+                <td>{{ item["precision"] }}%</td>
+                <td>{{ item["lift"] }}x</td>
+                <td>{{ item["correct_hits"] }} / {{ item["wrong_hits"] }}</td>
+                <td style="color:var(--muted);">{{ item["examples"] | join(", ") }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p style="color:var(--muted); margin:6px 0;">لا توجد كلمات ذات Lift واضح في هذا البنك.</p>
+    {% endif %}
+
+    <h4 style="margin: 18px 0 8px;">2) مفاتيح الربط (كلمة في السؤال ← كلمة في الإجابة)</h4>
+    {% if sc.get("stem_cues") %}
+      <ul style="margin:0; padding-right:18px; line-height:1.8;">
+        {% for cue in sc["stem_cues"] %}
+          <li>
+            <strong>{{ cue["stem"] }}</strong> ← <strong>{{ cue["answer"] }}</strong>
+            <span style="color:var(--muted);">(تكرر {{ cue["count"] }}× | {{ cue["examples"] | join(", ") }})</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p style="color:var(--muted); margin:6px 0;">لا توجد روابط متكررة كافية بعد.</p>
+    {% endif %}
+
+    {% set tf = sc.get("tf_polarity_hints", {}) %}
+    {% if tf.get("total", 0) > 0 %}
+      <h4 style="margin: 18px 0 8px;">3) إشارات True / False</h4>
+      <ul style="margin:0; padding-right:18px; line-height:1.8;">
+        <li>كلمات مطلقة (always/never/only/must/all): TRUE = {{ tf.get("absolutes_true", 0) }} | FALSE = {{ tf.get("absolutes_false", 0) }}</li>
+        <li>كلمات مرنة (generally/often/may/usually): TRUE = {{ tf.get("soft_true", 0) }} | FALSE = {{ tf.get("soft_false", 0) }}</li>
+      </ul>
+    {% endif %}
+
+    {% if sc.get("visual_hooks") %}
+      <h4 style="margin: 18px 0 8px;">4) مراسي حفظ سريعة للأسئلة الشرحية والصور</h4>
+      <ul style="margin:0; padding-right:18px; line-height:1.8;">
+        {% for vh in sc["visual_hooks"] %}
+          <li><strong>{{ vh["number"] }}:</strong> {{ vh["hook"] }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  {% if stats.get("duplicates") %}
+    <section class="card">
+      <h3>الأسئلة المتشابهة ({{ stats["duplicates"] | length }} مجموعة)</h3>
+      <ul style="margin:0; padding-right:18px; line-height:1.8;">
+        {% for grp in stats["duplicates"] %}
+          <li>
+            {% for idx in grp %}
+              <a href="{{ url_for('quiz', bank_id=bank['id'], n=idx) }}">#{{ idx + 1 }} ({{ qs[idx].get('number', '') }})</a>{% if not loop.last %}، {% endif %}
+            {% endfor %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+</body>
+</html>
