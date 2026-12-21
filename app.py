@@ -271,7 +271,7 @@ def analyze(qs):
 
     words = Counter()
     stop = set(
-        "what which when where who why how the a an is are was were of in on to for with from and or as by this that these those".split()
+        "what which when where who why how the a an is are was were of in on to for with from and or as by this that these those below does picture show write explain".split()
     )
     for q in qs:
         for w in re.findall(r"[A-Za-z]{4,}", (q.get("question") or "").lower()):
@@ -467,6 +467,22 @@ def quiz(bank_id):
 
     question_nav = [{"index": i, "number": i + 1, "status": status_map.get(i, "idle")} for i in range(bank_total)]
     return render_template("quiz.html", bank=row, q=q, qidx=idx, n=idx, total=bank_total, question_nav=question_nav)
+
+
+@app.route("/quiz/<int:bank_id>/reset", methods=["POST"])
+def reset_quiz(bank_id):
+    row, _ = load_bank(bank_id)
+    if not row:
+        return redirect(url_for("index"))
+
+    c = db()
+    c.execute("DELETE FROM attempts WHERE bank_id=?", (bank_id,))
+    c.commit()
+    c.close()
+
+    session.pop("quiz_ids", None)
+    flash("تمت إعادة تعيين جميع الأسئلة إلى «لم يُحل». يمكنك بدء الاختبار من السؤال الأول.")
+    return redirect(url_for("quiz", bank_id=bank_id, n=0))
 
 
 @app.route("/flashcards/<int:bank_id>")
