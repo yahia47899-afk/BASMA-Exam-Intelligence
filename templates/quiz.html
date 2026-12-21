@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block body %}
+<style>
+.quiz-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.progress-track{height:9px;background:#263a53;border-radius:20px;overflow:hidden;margin:14px 0 22px}
+.progress-fill{height:100%;background:var(--gold);border-radius:20px}
+.quiz-question{font-size:21px;line-height:1.9;margin:18px 0}
+.quiz-option{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0;cursor:pointer;line-height:1.8}
+.quiz-option input{width:auto;flex:0 0 auto;margin:5px 0 0;accent-color:var(--gold)}
+.quiz-option:has(input:checked){border-color:var(--gold);background:#20334a}
+.feedback{padding:14px;border-radius:12px;margin:16px 0;border:1px solid var(--line);line-height:1.8}
+.feedback.good{background:#17372f;border-color:#28785d}.feedback.bad{background:#40252d;border-color:#884453}.feedback.neutral{background:#26364a}
+.result-number{font-size:30px;color:var(--gold);font-weight:800}
+.review-item{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;line-height:1.9}
+.quiz-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+</style>
+
+<section class="panel">
+  <div class="quiz-head">
+    <span class="pill">PRACTICE MODE</span>
+    <span class="muted">{{ bank.name }}</span>
+  </div>
+
+  {% if result %}
+    <h1>انتهى الامتحان 🎉</h1>
+    <p class="muted">دي نتيجتك في كل أسئلة البنك.</p>
+    <div class="grid" style="margin:20px 0">
+      <div class="stat"><span class="muted">النتيجة</span><b class="result-number">{{ result.percent }}%</b></div>
+      <div class="stat"><span class="muted">إجابات صحيحة</span><b>{{ result.correct }}</b></div>
+      <div class="stat"><span class="muted">إجابات خاطئة</span><b>{{ result.wrong }}</b></div>
+      <div class="stat"><span class="muted">بدون مفتاح إجابة</span><b>{{ result.unavailable }}</b></div>
+    </div>
+    <p class="muted">عدد أسئلة البنك: {{ result.total }} — تمت الإجابة عن: {{ result.answered }} — الأسئلة التي أمكن تصحيحها: {{ result.scored }}</p>
+
+    <h2 style="margin-top:26px">مراجعة الإجابات الخاطئة</h2>
+    {% if review %}
+      {% for item in review %}
+        <div class="review-item">
+          <b>{{ loop.index }}. {{ item.question }}</b>
+          <div style="color:#f0a0a9">إجابتك: {{ item.chosen }}{% if item.chosen_text %} — {{ item.chosen_text }}{% endif %}</div>
+          <div style="color:#83d9b4">الإجابة الصحيحة: {{ item.correct }}{% if item.correct_text %} — {{ item.correct_text }}{% endif %}</div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="feedback good">ممتاز! مفيش إجابات خاطئة في الأسئلة اللي لها مفتاح إجابة.</div>
+    {% endif %}
+
+    <form method="post" class="quiz-actions">
+      <button type="submit" name="action" value="restart">ابدأ امتحان جديد</button>
+      <a class="btn secondary" href="{{ url_for('dashboard', bank_id=bank.id) }}">العودة للتحليل</a>
+    </form>
+
+  {% elif q %}
+    <div class="quiz-head" style="margin-top:18px">
+      <h1>امتحان تجريبي</h1>
+      <span class="muted">السؤال {{ n + 1 }} من {{ total }}</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" style="width:{{ ((n + (1 if saved else 0)) / total * 100) if total else 0 }}%"></div></div>
+    <h2 class="quiz-question">{{ q.question }}</h2>
+
+    {% if not saved %}
+      <form method="post">
+        <input type="hidden" name="qidx" value="{{ qidx }}">
+        {% for k, v in q.options.items()|sort %}
+          <label class="quiz-option"><input type="radio" name="choice" value="{{ k }}" required><span><b>{{ k }}.</b> {{ v }}</span></label>
+        {% endfor %}
+        <div class="quiz-actions"><button type="submit" name="action" value="answer">تأكيد الإجابة وتصحيحها</button></div>
+      </form>
+    {% else %}
+      {% for k, v in q.options.items()|sort %}
+        <div class="quiz-option" style="cursor:default;{% if saved.correct and k == saved.correct %}border-color:#28785d;background:#17372f{% elif k == saved.chosen and saved.is_correct == 0 %}border-color:#884453;background:#40252d{% endif %}">
+          <span><b>{{ k }}.</b> {{ v }}{% if saved.correct and k == saved.correct %} ✓{% elif k == saved.chosen and saved.is_correct == 0 %} ✕{% endif %}</span>
+        </div>
+      {% endfor %}
+      {% if saved.is_correct == 1 %}
+        <div class="feedback good"><b>إجابة صحيحة! ✓</b> أحسنت، كمل للسؤال التالي.</div>
+      {% elif saved.is_correct == 0 %}
+        <div class="feedback bad"><b>إجابة غير صحيحة.</b><br>إجابتك: {{ saved.chosen }}{% if q.options.get(saved.chosen) %} — {{ q.options.get(saved.chosen) }}{% endif %}<br>الإجابة الصحيحة: {{ saved.correct }}{% if q.options.get(saved.correct) %} — {{ q.options.get(saved.correct) }}{% endif %}</div>
+      {% else %}
+        <div class="feedback neutral">تم تسجيل إجابتك، لكن السؤال ده مفيش له مفتاح إجابة في الملف، لذلك مش هيتحسب صح أو غلط.</div>
+      {% endif %}
+      <form method="post" class="quiz-actions">
+        <button type="submit" name="action" value="next">{% if n + 1 == total %}عرض النتيجة النهائية{% else %}السؤال التالي ←{% endif %}</button>
+      </form>
+    {% endif %}
+  {% else %}
+    <p>مفيش أسئلة متاحة في البنك ده.</p>
+  {% endif %}
+
+  {% if not result %}
+    <p style="margin-top:24px"><a href="{{ url_for('dashboard', bank_id=bank.id) }}">العودة للتحليل</a></p>
+  {% endif %}
+</section>
+{% endblock %}
