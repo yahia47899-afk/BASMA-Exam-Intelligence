@@ -3,7 +3,7 @@ from pypdf import PdfReader
 from collections import Counter
 from difflib import SequenceMatcher
 from werkzeug.utils import secure_filename
-import sqlite3, os, re, csv, io, random, json
+import sqlite3, os, re, csv, io, json
 from datetime import datetime
 
 try:
@@ -87,6 +87,15 @@ def _normalize(text):
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s\-:>]", " ", text)).strip()
 
 
+def _normalize_tf(val):
+    v = (val or "").strip().upper()
+    if v in ("T", "TRUE", "صح", "صحيح"):
+        return "TRUE"
+    if v in ("F", "FALSE", "خطأ", "غلط"):
+        return "FALSE"
+    return ""
+
+
 def parse_matching_pairs(ans_line):
     pairs = {}
     for k, v in re.findall(r"\b(\d{1,2})\s*[-:=–—]\s*([A-Ga-g])\b", ans_line or ""):
@@ -103,7 +112,9 @@ def parse_questions_v2(pages, page_imgs=None):
         txt = (raw or "").replace("\r", "\n")
         img_url = page_imgs.get(page_num)
 
-        if re.search(r"(?i)\bpart\s*2\b.*matching|\bmatching\b", txt):
+        if re.search(r"(?i)\b(true\s*/\s*false|t\s*/\s*f)\b", txt):
+            current_part = "tf"
+        elif re.search(r"(?i)\bpart\s*2\b.*matching|\bmatching\b", txt):
             current_part = "matching"
         elif re.search(r"(?i)\bpart\s*3\b.*search|\bsearch\s+problems\b", txt):
             current_part = "search_problem"
@@ -141,6 +152,10 @@ def parse_questions_v2(pages, page_imgs=None):
                 continue
 
             ans_essay = re.search(r"(?is)\banswers?\s*:\s*(.+)$", chunk)
+            ans_tf = re.search(
+                r"(?im)^\s*(?:answer|ans|correct answer|key)\s*[:\-]?\s*[\(\[]?(TRUE|FALSE|T|F|صح|خطأ)[\)\]]?\s*$",
+                chunk,
+            )
             ans_mcq = re.search(
                 r"(?im)^\s*(?:answer|ans|correct answer|key)\s*[:\-]?\s*[\(\[]?([A-D])[\)\]]?\s*$",
                 chunk,
@@ -149,6 +164,10 @@ def parse_questions_v2(pages, page_imgs=None):
             answer_text = re.sub(r"\s+", " ", ans_essay.group(1).strip()) if ans_essay else ""
             if ans_essay:
                 chunk = chunk[:ans_essay.start()].strip()
+
+            answer_tf = _normalize_tf(ans_tf.group(1)) if ans_tf else ""
+            if ans_tf:
+                chunk = chunk[:ans_tf.start()].strip()
 
             answer_mcq = ans_mcq.group(1).upper() if ans_mcq else ""
             if ans_mcq:
@@ -169,17 +188,24 @@ def parse_questions_v2(pages, page_imgs=None):
                 continue
 
             has_search_fields = bool(re.search(
-                r"(?i)\b(initial state|goal state|path cost|transition model)\b",
-                chunk + " " + answer_text,
+                r"(?i)\b(initial state|goal state|path cost|transition model)\s*[:\-]",
+                chunk,
             ))
             has_tree_fields = bool(re.search(
-                r"(?i)\b(breadth first|depth first|bfs|dfs)\b",
-                chunk + " " + answer_text,
+                r"(?i)\b(find the (bfs|dfs)|traverse.*(bfs|dfs)|traversal order)\b",
+                chunk,
+            ))
+            has_tf_inline = bool(re.search(
+                r"(?i)\b(true\s*/\s*false|t\s*/\s*f|\(t/f\)|\[t/f\])\b",
+                q_text,
             ))
 
-            if len(opts) >= 2 or (answer_mcq and not answer_text):
+            if len(opts) >= 2 or (answer_mcq and not answer_text and not answer_tf):
                 q_type = "mcq"
                 ans_val = answer_mcq
+            elif answer_tf or (current_part == "tf" and not answer_text and not has_search_fields and not has_tree_fields) or (has_tf_inline and not answer_text):
+                q_type = "tf"
+                ans_val = answer_tf or _normalize_tf(answer_text)
             elif has_search_fields:
                 q_type = "search_problem"
                 ans_val = answer_text
@@ -199,7 +225,7 @@ def parse_questions_v2(pages, page_imgs=None):
                 "question": q_text,
                 "options": opts,
                 "answer": ans_val,
-                "image": img_url if q_type != "mcq" else None,
+                "image": img_url if q_type not in ("mcq", "tf") else None,
                 "page": page_num,
             })
 
@@ -285,6 +311,14 @@ def grade_question(q, form):
         correct = (q.get("answer") or "").strip().upper()
         if not correct:
             return chosen, "", 0, "تم تسجيل إجابتك؛ لا يوجد مفتاح إجابة لهذا السؤال في الملف."
+        ok = int(chosen == correct)
+        return chosen, correct, ok, ("إجابة صحيحة ✅" if ok else f"إجابة غير صحيحة. الإجابة المسجلة: {correct}")
+
+    if q_type == "tf":
+        chosen = _normalize_tf(form.get("choice")) or (form.get("choice") or "").strip().upper()
+        correct = _normalize_tf(q.get("answer")) or (q.get("answer") or "").strip().upper()
+        if not correct:
+            return chosen, "", 0, "تم تسجيل إجابتك؛ لا يوجد مفتاح True/False لهذا السؤال في الملف."
         ok = int(chosen == correct)
         return chosen, correct, ok, ("إجابة صحيحة ✅" if ok else f"إجابة غير صحيحة. الإجابة المسجلة: {correct}")
 
