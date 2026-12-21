@@ -1,6 +1,6 @@
 from flask import Flask, render_template, request, redirect, url_for, session, send_file, flash
 from pypdf import PdfReader
-from collections import Counter
+from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 from werkzeug.utils import secure_filename
 import sqlite3, os, re, csv, io, json
@@ -22,6 +22,13 @@ DB = os.path.join(APP_DIR, "basma.db")
 app = Flask(__name__)
 app.secret_key = os.environ.get("BASMA_SECRET", "change-this-local-secret")
 app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024
+
+STOP_WORDS = set(
+    "what which when where who why how the a an is are was were of in on to for with from and or as by this that these those below does picture show write explain than then into over under also very more most some such each every their there them they have has had can could will would should".split()
+)
+
+TF_ABSOLUTES = ("always", "never", "only", "must", "all", "none", "every", "cannot", "impossible")
+TF_SOFT = ("generally", "often", "may", "can", "usually", "sometimes", "typically", "mostly")
 
 
 def db():
@@ -85,6 +92,11 @@ def _normalize(text):
     text = (text or "").lower()
     text = text.replace("→", "->").replace("—", "-").replace("–", "-")
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s\-:>]", " ", text)).strip()
+
+
+def _tokenize(text, min_len=4):
+    words = re.findall(r"[A-Za-z][A-Za-z0-9_\-()]{%d,}" % (min_len - 1), (text or "").lower())
+    return [w.strip("()_-") for w in words if w.strip("()_-") not in STOP_WORDS and len(w.strip("()_-")) >= min_len]
 
 
 def _normalize_tf(val):
@@ -232,6 +244,123 @@ def parse_questions_v2(pages, page_imgs=None):
     return out
 
 
+def extract_bank_shortcuts(qs):
+    """اكتشاف ثغرات البصمجة وروابط الحفظ تلقائيًا لأي بنك أسئلة."""
+    # 1) Keyword Lift في أسئلة الـ MCQ
+    pos_counts = Counter()
+    neg_counts = Counter()
+    pos_examples = defaultdict(list)
+    total_pos = 0
+    total_neg = 0
+
+    # 2) Stem -> Answer Cues
+    cue_pairs = Counter()
+    cue_examples = defaultdict(list)
+
+    # 3) T/F Polarity Hints
+    tf_abs = Counter()
+    tf_soft = Counter()
+    tf_total = 0
+
+    # 4) Visual / Essay Hooks
+    visual_hooks = []
+
+    for q in qs:
+        q_type = q.get("type", "mcq")
+        q_num = q.get("number", "")
+        q_text = q.get("question") or ""
+        ans = (q.get("answer") or "").strip()
+
+        if q_type == "mcq" and ans in "ABCD":
+            opts = q.get("options") or {}
+            stem_words = set(_tokenize(q_text, min_len=4))
+            ans_text = opts.get(ans, "")
+            ans_words = set(_tokenize(ans_text, min_len=3))
+
+            for k, v in opts.items():
+                words = set(_tokenize(v, min_len=3))
+                if k == ans:
+                    total_pos += 1
+                    for w in words:
+                        pos_counts[w] += 1
+                        if len(pos_examples[w]) < 3 and q_num not in pos_examples[w]:
+                            pos_examples[w].append(q_num)
+                else:
+                    total_neg += 1
+                    for w in words:
+                        neg_counts[w] += 1
+
+            for sw in stem_words:
+                for aw in ans_words:
+                    if sw != aw:
+                        cue_pairs[(sw, aw)] += 1
+                        if len(cue_examples[(sw, aw)]) < 2 and q_num not in cue_examples[(sw, aw)]:
+                            cue_examples[(sw, aw)].append(q_num)
+
+        elif q_type == "tf" and ans in ("TRUE", "FALSE"):
+            tf_total += 1
+            ql = q_text.lower()
+            if any(re.search(rf"\b{w}\b", ql) for w in TF_ABSOLUTES):
+                tf_abs[ans] += 1
+            if any(re.search(rf"\b{w}\b", ql) for w in TF_SOFT):
+                tf_soft[ans] += 1
+
+        elif q_type == "essay_visual" and ans:
+            first_sent = re.split(r"(?<=[.!?])\s+", ans)[0].strip()
+            hook = first_sent[:110] + ("..." if len(first_sent) > 110 else "")
+            visual_hooks.append({"number": q_num, "hook": hook})
+
+    # حساب الـ Lift للكلمات (نسبة ظهورها في الصح ÷ نسبة ظهورها في الغلط)
+    keyword_lifts = []
+    if total_pos > 0 and total_neg > 0:
+        for w, pc in pos_counts.items():
+            if pc < 2:
+                continue
+            nc = neg_counts.get(w, 0)
+            p_rate = (pc + 0.5) / (total_pos + 1.0)
+            n_rate = (nc + 0.5) / (total_neg + 1.0)
+            lift = round(p_rate / n_rate, 2)
+            precision = int(round((pc / (pc + nc)) * 100))
+            if lift >= 1.8 and precision >= 55:
+                keyword_lifts.append({
+                    "word": w,
+                    "correct_hits": pc,
+                    "wrong_hits": nc,
+                    "precision": precision,
+                    "lift": lift,
+                    "examples": pos_examples[w],
+                })
+        keyword_lifts.sort(key=lambda x: (x["precision"], x["correct_hits"], x["lift"]), reverse=True)
+        keyword_lifts = keyword_lifts[:12]
+
+    # أقوى روابط (كلمة في السؤال ← كلمة في الإجابة)
+    stem_cues = []
+    for (sw, aw), cnt in cue_pairs.most_common(12):
+        if cnt < 2:
+            continue
+        stem_cues.append({
+            "stem": sw,
+            "answer": aw,
+            "count": cnt,
+            "examples": cue_examples[(sw, aw)],
+        })
+
+    tf_polarity_hints = {
+        "total": tf_total,
+        "absolutes_true": tf_abs["TRUE"],
+        "absolutes_false": tf_abs["FALSE"],
+        "soft_true": tf_soft["TRUE"],
+        "soft_false": tf_soft["FALSE"],
+    }
+
+    return {
+        "keyword_lifts": keyword_lifts,
+        "stem_cues": stem_cues,
+        "tf_polarity_hints": tf_polarity_hints,
+        "visual_hooks": visual_hooks[:12],
+    }
+
+
 def similarity_groups(qs, threshold=0.86):
     groups = []
     used = set()
@@ -270,13 +399,9 @@ def analyze(qs):
                 lens["uniquely_longest"] += 1
 
     words = Counter()
-    stop = set(
-        "what which when where who why how the a an is are was were of in on to for with from and or as by this that these those below does picture show write explain".split()
-    )
     for q in qs:
-        for w in re.findall(r"[A-Za-z]{4,}", (q.get("question") or "").lower()):
-            if w not in stop:
-                words[w] += 1
+        for w in _tokenize(q.get("question") or "", min_len=4):
+            words[w] += 1
 
     return {
         "total": len(qs),
@@ -287,6 +412,7 @@ def analyze(qs):
         "unique_longest": lens["uniquely_longest"],
         "topics": words.most_common(12),
         "duplicates": similarity_groups(qs),
+        "shortcuts": extract_bank_shortcuts(qs),
     }
 
 
@@ -339,7 +465,7 @@ def grade_question(q, form):
         return chosen_str, correct_str, ok, msg
 
     if q_type in ("search_problem", "tree_traversal"):
-        parts = [f"{f}: {(form.get(f) or '').strip()}" for f in ("initial_state", "goal_state", "path_cost", "path", "bfs", "dfs") if (form.get(f) or "").strip()]
+        parts = [f"{f}: {(form.get(f) or '').strip()}" for f in ("initial_state", "goal_state", "path_cost", "path", "bfs", "dfs") if (form.get(f) or '').strip()]
         chosen_str = " | ".join(parts)
         correct_str = q.get("answer") or ""
         ratio = SequenceMatcher(None, _normalize(correct_str), _normalize(chosen_str)).ratio() if (correct_str and chosen_str) else 0.0
