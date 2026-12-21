@@ -175,34 +175,82 @@
       border-radius: 10px;
       border: 1px solid var(--border);
       margin: 12px 0 6px;
-      --mask-bottom: 25%;
+      background: var(--bg);
+      transition: height 0.2s ease, min-height 0.2s ease;
     }
 
     .img-mask-wrap img {
       display: block;
       width: 100%;
       max-width: 100%;
-      border-radius: 10px;
+      border-radius: 0;
       margin: 0;
       border: 0;
+      transition: opacity 0.2s ease;
     }
 
     .img-mask-wrap.masked img {
-      clip-path: inset(0 0 var(--mask-bottom) 0);
-      transition: clip-path 0.2s ease;
+      opacity: var(--img-opacity, 1);
     }
 
-    .img-mask-wrap.masked::after {
-      content: "تم إخفاء الجزء السفلي أثناء الاختبار";
-      position: absolute;
+    .img-mask-banner {
+      display: none;
+      position: sticky;
+      bottom: 0;
       left: 0;
       right: 0;
-      bottom: 0;
-      padding: 8px 12px;
-      background: rgba(11, 15, 23, 0.92);
+      padding: 10px 12px;
+      background: rgba(11, 15, 23, 0.96);
+      border-top: 1px solid var(--border);
       color: var(--accent);
       font-size: 13px;
       text-align: center;
+    }
+
+    .img-mask-wrap.masked .img-mask-banner {
+      display: block;
+    }
+
+    .img-mask-wrap.full-hidden {
+      min-height: 78px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .img-mask-wrap.full-hidden img {
+      display: none;
+    }
+
+    .img-mask-wrap.full-hidden .img-mask-banner {
+      position: static;
+      border-top: 0;
+      background: transparent;
+      width: 100%;
+    }
+
+    .slider-box {
+      width: 100%;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 6px 0 12px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
     }
 
     .row { display: flex; gap: 10px; align-items: center; margin: 9px 0; flex-wrap: wrap; }
@@ -276,14 +324,26 @@
     <h3>السؤال {{ n + 1 }} ({{ q.get("number", "") }}) — {{ q.get("question", "") }}</h3>
 
     {% if q.get("image") %}
-      <div class="img-mask-wrap" id="imgMaskWrap" style="--mask-bottom: 25%;">
-        <img id="qImg" src="{{ url_for('static', filename=q['image']) }}" alt="صورة السؤال">
+      <div class="img-mask-wrap" id="imgMaskWrap">
+        <img id="qImg" src="{{ url_for('static', filename=q['image']) }}" alt="صورة السؤال" onload="syncMaskLayout()">
+        <div class="img-mask-banner" id="maskBanner">تم إخفاء <span id="bannerPct">25%</span> من الصورة أثناء الاختبار</div>
       </div>
+
+      <div class="slider-box">
+        <div class="slider-head">
+          <span>تحكم حر في نسبة القص من الأسفل (0% - 100%)</span>
+          <strong id="maskPctLabel">25%</strong>
+        </div>
+        <input id="maskRange" type="range" min="0" max="100" step="1" value="25" oninput="setMaskPct(this.value)">
+      </div>
+
       <div class="row" style="margin-top: 6px; margin-bottom: 14px;">
-        <button type="button" class="btn-link btn-secondary" onclick="toggleImgMask()">إخفاء / إظهار الأسفل</button>
+        <button type="button" class="btn-link btn-secondary" onclick="toggleImgMask()">إخفاء / إظهار</button>
+        <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(0)">إلغاء القص (0%)</button>
         <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(15)">قص 15%</button>
         <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(25)">قص 25%</button>
         <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(35)">قص 35%</button>
+        <button type="button" class="btn-link btn-secondary" onclick="setMaskPct(100)">إخفاء كامل (100%)</button>
       </div>
     {% endif %}
 
@@ -363,16 +423,75 @@
   {% endif %}
 
   <script>
-    function toggleImgMask() {
-      const wrap = document.getElementById("imgMaskWrap");
-      if (wrap) wrap.classList.toggle("masked");
+    let currentPct = 25;
+    let isMasked = false;
+    let lastActivePct = 25;
+
+    function getRenderedImageHeight(img) {
+      if (!img || !img.naturalWidth || !img.naturalHeight) return 0;
+      const width = img.getBoundingClientRect().width || img.clientWidth || 0;
+      if (!width) return 0;
+      return width * (img.naturalHeight / img.naturalWidth);
     }
-    function setMaskPct(pct) {
+
+    function syncMaskLayout() {
       const wrap = document.getElementById("imgMaskWrap");
-      if (!wrap) return;
-      wrap.style.setProperty("--mask-bottom", pct + "%");
+      const img = document.getElementById("qImg");
+      const label = document.getElementById("maskPctLabel");
+      const range = document.getElementById("maskRange");
+      const bannerPct = document.getElementById("bannerPct");
+      if (!wrap || !img) return;
+
+      if (label) label.textContent = currentPct + "%";
+      if (range && String(range.value) !== String(currentPct)) range.value = currentPct;
+      if (bannerPct) bannerPct.textContent = currentPct + "%";
+
+      if (!isMasked || currentPct <= 0) {
+        wrap.classList.remove("masked", "full-hidden");
+        wrap.style.height = "";
+        return;
+      }
+
       wrap.classList.add("masked");
+
+      if (currentPct >= 100) {
+        wrap.classList.add("full-hidden");
+        wrap.style.height = "82px";
+        return;
+      }
+
+      wrap.classList.remove("full-hidden");
+      const fullH = getRenderedImageHeight(img);
+      if (fullH > 0) {
+        const visibleRatio = Math.max(0.05, (100 - currentPct) / 100);
+        const bannerH = 38;
+        wrap.style.height = Math.round(fullH * visibleRatio + bannerH) + "px";
+      }
     }
+
+    function setMaskPct(pct) {
+      const parsed = Math.max(0, Math.min(100, Number(pct) || 0));
+      currentPct = parsed;
+      if (parsed > 0) {
+        lastActivePct = parsed;
+        isMasked = true;
+      } else {
+        isMasked = false;
+      }
+      syncMaskLayout();
+    }
+
+    function toggleImgMask() {
+      if (isMasked) {
+        isMasked = false;
+      } else {
+        currentPct = lastActivePct > 0 ? lastActivePct : 25;
+        isMasked = true;
+      }
+      syncMaskLayout();
+    }
+
+    window.addEventListener("resize", syncMaskLayout);
   </script>
 </body>
 </html>
