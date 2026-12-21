@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block body %}
+<div class="row"><div style="flex:1"><span class="pill">BANK ANALYSIS</span><h1>{{bank.name}}</h1><p class="muted">تم استخراج {{stats.total}} سؤالًا • بإجابات مسجلة: {{stats.with_answers}}</p></div><a class="btn secondary" href="/">بنك جديد</a></div>
+<div class="grid">
+<div class="stat"><span class="muted">إجمالي الأسئلة</span><b>{{stats.total}}</b></div><div class="stat"><span class="muted">بإجابة معروفة</span><b>{{stats.with_answers}}</b></div><div class="stat"><span class="muted">مجموعات متشابهة</span><b>{{stats.duplicates|length}}</b></div><div class="stat"><span class="muted">مرات الإجابة الأطول*</span><b>{{stats.longest}}</b></div>
+</div>
+<section class="panel"><h2>توزيع الإجابات</h2><p class="muted">يعرض فقط الأسئلة التي استخرج منها مفتاح إجابة واضح.</p><div class="grid">{% for k in ['A','B','C','D'] %}<div class="stat"><span>{{k}}</span><b>{{stats.distribution.get(k,0)}}</b></div>{% endfor %}</div></section>
+<section class="panel"><h2>الموضوعات والكلمات المتكررة</h2>{% for word,count in stats.topics %}<div class="topic"><span>{{word}}</span><b>{{count}}</b></div>{% else %}<p class="muted">لا توجد كلمات كافية للتحليل.</p>{% endfor %}</section>
+<section class="panel"><h2>الأسئلة المتشابهة</h2>{% if stats.duplicates %}{% for group in stats.duplicates %}<div class="topic"><span>الأسئلة: {% for n in group %}{{qs[n].number}}{% if not loop.last %}، {% endif %}{% endfor %}</span><span class="pill">تشابه نصي مرتفع</span></div>{% endfor %}{% else %}<p class="muted">لم يتم العثور على مجموعات تشابه مرتفع وفق العتبة الحالية.</p>{% endif %}</section>
+<div class="row"><a class="btn" href="{{url_for('quiz',bank_id=bank.id)}}">ابدأ امتحانًا تجريبيًا</a><a class="btn secondary" href="{{url_for('flashcards',bank_id=bank.id)}}">كروت المراجعة</a><a class="btn secondary" href="{{url_for('tutor',bank_id=bank.id)}}">المساعد الدراسي</a><a class="btn secondary" href="{{url_for('export',bank_id=bank.id)}}">تصدير CSV</a></div>
+<p class="muted">* طول الاختيار مجرد مؤشر وصفي، وليس قاعدة للتخمين. لا تعتمد على توزيع A/B/C/D للتنبؤ بإجابة سؤال مجهول.</p>
+{% endblock %}

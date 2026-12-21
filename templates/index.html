@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}
+<section class="panel">
+ <span class="pill">FREE • LOCAL EXAM INTELLIGENCE</span>
+ <h1>ذاكر بذكاء مع <span style="color:var(--gold)">BASMA</span></h1>
+ <p class="muted">ارفع بنك الأسئلة PDF، واستخرج الأسئلة وحلل التكرار والموضوعات وتدرّب على امتحان تفاعلي.</p>
+ <form method="post" enctype="multipart/form-data">
+  <label>اسم البنك (اختياري)</label><input name="bank_name" placeholder="مثال: Machine Learning - Midterm">
+  <label>ملف الامتحان PDF</label><input type="file" name="pdf" accept=".pdf" required>
+  <button type="submit">ابدأ تحليل البنك ←</button>
+ </form>
+ <p class="muted">ملاحظة: النسخة الحالية تقرأ ملفات PDF النصية. ملفات الصور تحتاج OCR منفصلًا، ومفاتيح الإجابات يجب أن تكون واضحة مثل Answer: B.</p>
+</section>
+{% if banks %}<section class="panel"><h2>بنوكك السابقة</h2>
+{% for b in banks %}<div class="bank"><div><b>{{b.name}}</b><div class="muted">{{b.created}} • {{b.total}} سؤال</div></div><a class="btn secondary" href="{{url_for('dashboard',bank_id=b.id)}}">فتح التحليل</a></div>{% endfor %}
+</section>{% endif %}{% endblock %}
