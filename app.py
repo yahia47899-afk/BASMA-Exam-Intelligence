@@ -112,10 +112,7 @@ def parse_questions_v2(pages, page_imgs=None):
         elif re.search(r"(?i)\bpart\s*5\b|\bessay\s+questions\b", txt):
             current_part = "essay_visual"
 
-        # 1) Matching blocks
-        matching_answers_all = re.findall(
-            r"(?im)^\s*answers?\s*:\s*([^\n]+)$", txt
-        )
+        matching_answers_all = re.findall(r"(?im)^\s*answers?\s*:\s*([^\n]+)$", txt)
         if current_part == "matching" or matching_answers_all:
             m_starts = list(re.finditer(r"(?m)^\s*(\d{1,2})\s*[\)\.]\s+(Match[^\n]+)", txt))
             for i, m in enumerate(m_starts):
@@ -137,12 +134,9 @@ def parse_questions_v2(pages, page_imgs=None):
                     "page": page_num,
                 })
 
-        # 2) Numbered questions (MCQ / Search / Tree / Essay)
         starts = list(re.finditer(r"(?m)^\s*(?:Q(?:uestion)?\s*)?(\d{1,4})\s*[\.\)\-:]\s+", txt))
         for i, m in enumerate(starts):
             chunk = txt[m.end(): starts[i + 1].start() if i + 1 < len(starts) else len(txt)].strip()
-
-            # Skip matching header duplicates already captured
             if re.match(r"(?i)^match\s+(every|each)\b", chunk):
                 continue
 
@@ -152,8 +146,7 @@ def parse_questions_v2(pages, page_imgs=None):
                 chunk,
             )
 
-            answer_text = ans_essay.group(1).strip() if ans_essay else ""
-            answer_text = re.sub(r"\s+", " ", answer_text)
+            answer_text = re.sub(r"\s+", " ", ans_essay.group(1).strip()) if ans_essay else ""
             if ans_essay:
                 chunk = chunk[:ans_essay.start()].strip()
 
@@ -161,17 +154,12 @@ def parse_questions_v2(pages, page_imgs=None):
             if ans_mcq:
                 chunk = chunk[:ans_mcq.start()].strip()
 
-            matches = list(re.finditer(
-                r"(?i)(?<![A-Za-z0-9])[\(\[]?([A-D])[\)\].:\-]\s+",
-                chunk,
-            ))
+            matches = list(re.finditer(r"(?i)(?<![A-Za-z0-9])[\(\[]?([A-D])[\)\].:\-]\s+", chunk))
             opts = {}
             if len(matches) >= 2:
                 q_text = chunk[:matches[0].start()].strip()
                 for j, om in enumerate(matches):
-                    val = chunk[
-                        om.end(): matches[j + 1].start() if j + 1 < len(matches) else len(chunk)
-                    ].strip()
+                    val = chunk[om.end(): matches[j + 1].start() if j + 1 < len(matches) else len(chunk)].strip()
                     opts[om.group(1).upper()] = re.sub(r"\s+", " ", val).strip()
             else:
                 q_text = chunk
@@ -221,14 +209,11 @@ def parse_questions_v2(pages, page_imgs=None):
 def similarity_groups(qs, threshold=0.86):
     groups = []
     used = set()
-
     for i, a in enumerate(qs):
         if i in used:
             continue
-
         group = [i]
         aa = re.sub(r"\W+", " ", (a.get("question") or "").lower())
-
         for j in range(i + 1, len(qs)):
             if j in used:
                 continue
@@ -236,11 +221,9 @@ def similarity_groups(qs, threshold=0.86):
             if SequenceMatcher(None, aa, bb).ratio() >= threshold:
                 group.append(j)
                 used.add(j)
-
         if len(group) > 1:
             used.add(i)
             groups.append(group)
-
     return groups
 
 
@@ -269,11 +252,9 @@ def analyze(qs):
             if w not in stop:
                 words[w] += 1
 
-    by_type = Counter(q.get("type", "mcq") for q in qs)
-
     return {
         "total": len(qs),
-        "by_type": dict(by_type),
+        "by_type": dict(Counter(q.get("type", "mcq") for q in qs)),
         "with_answers": len(known),
         "distribution": dict(dist),
         "longest": lens["answer_longest"],
@@ -287,15 +268,12 @@ def load_bank(bank_id):
     c = db()
     row = c.execute("SELECT * FROM banks WHERE id=?", (bank_id,)).fetchone()
     c.close()
-
     if not row:
         return None, []
-
     try:
         qs = json.loads(row["raw"])
     except Exception:
         qs = []
-
     return row, qs
 
 
@@ -308,8 +286,7 @@ def grade_question(q, form):
         if not correct:
             return chosen, "", 0, "تم تسجيل إجابتك؛ لا يوجد مفتاح إجابة لهذا السؤال في الملف."
         ok = int(chosen == correct)
-        msg = "إجابة صحيحة ✅" if ok else f"إجابة غير صحيحة. الإجابة المسجلة: {correct}"
-        return chosen, correct, ok, msg
+        return chosen, correct, ok, ("إجابة صحيحة ✅" if ok else f"إجابة غير صحيحة. الإجابة المسجلة: {correct}")
 
     if q_type == "matching":
         pairs = q.get("pairs") or {}
@@ -328,29 +305,17 @@ def grade_question(q, form):
         return chosen_str, correct_str, ok, msg
 
     if q_type in ("search_problem", "tree_traversal"):
-        parts = []
-        for field in ("initial_state", "goal_state", "path_cost", "path", "bfs", "dfs"):
-            v = (form.get(field) or "").strip()
-            if v:
-                parts.append(f"{field}: {v}")
+        parts = [f"{f}: {(form.get(f) or '').strip()}" for f in ("initial_state", "goal_state", "path_cost", "path", "bfs", "dfs") if (form.get(f) or "").strip()]
         chosen_str = " | ".join(parts)
         correct_str = q.get("answer") or ""
-        norm_ans = _normalize(correct_str)
-        norm_chosen = _normalize(chosen_str)
-        ratio = SequenceMatcher(None, norm_ans, norm_chosen).ratio() if (norm_ans and norm_chosen) else 0.0
+        ratio = SequenceMatcher(None, _normalize(correct_str), _normalize(chosen_str)).ratio() if (correct_str and chosen_str) else 0.0
         ok = int(ratio >= 0.72)
-        msg = (
-            f"تطابق جيد ({int(ratio*100)}%) ✅"
-            if ok
-            else f"نسبة التطابق {int(ratio*100)}%. راجع الحل المرجعي: {correct_str or 'غير متوفر'}"
-        )
+        msg = f"تطابق جيد ({int(ratio*100)}%) ✅" if ok else f"نسبة التطابق {int(ratio*100)}%. الحل المرجعي: {correct_str or 'غير متوفر'}"
         return chosen_str, correct_str, ok, msg
 
-    # essay_visual (تقييم ذاتي)
     chosen_str = (form.get("essay_answer") or "").strip()
     correct_str = q.get("answer") or ""
-    verdict = form.get("self_grade", "0")
-    ok = 1 if verdict == "1" else 0
+    ok = 1 if form.get("self_grade", "0") == "1" else 0
     msg = "تم حفظ محاولتك وتقييمك الذاتي ✅" if ok else "تم حفظ محاولتك؛ قارن إجابتك بالحل المرجعي."
     return chosen_str, correct_str, ok, msg
 
@@ -358,11 +323,9 @@ def grade_question(q, form):
 @app.route("/", methods=["GET", "POST"])
 def index():
     c = db()
-
     if request.method == "POST":
         f = request.files.get("pdf")
         filename = (f.filename if f else "") or ""
-
         if not filename.lower().endswith(".pdf"):
             flash("ارفع ملف PDF صحيح.")
             c.close()
@@ -376,13 +339,7 @@ def index():
             pages = extract_pdf_pages(path)
             cur = c.execute(
                 "INSERT INTO banks(name,filename,created,total,raw) VALUES(?,?,?,?,?)",
-                (
-                    request.form.get("bank_name") or name,
-                    name,
-                    datetime.now().isoformat(timespec="minutes"),
-                    0,
-                    "[]",
-                ),
+                (request.form.get("bank_name") or name, name, datetime.now().isoformat(timespec="minutes"), 0, "[]"),
             )
             c.commit()
             bid = cur.lastrowid
@@ -397,14 +354,10 @@ def index():
                 flash("لم أستطع اكتشاف أسئلة تلقائيًا. تأكد أن PDF يحتوي نصًا قابلًا للتحديد أو ترقيمًا واضحًا.")
                 return redirect(url_for("index"))
 
-            c.execute(
-                "UPDATE banks SET total=?, raw=? WHERE id=?",
-                (len(qs), json.dumps(qs, ensure_ascii=False), bid),
-            )
+            c.execute("UPDATE banks SET total=?, raw=? WHERE id=?", (len(qs), json.dumps(qs, ensure_ascii=False), bid))
             c.commit()
             c.close()
             return redirect(url_for("dashboard", bank_id=bid))
-
         except Exception as e:
             c.close()
             flash("تعذر قراءة الملف: " + str(e))
@@ -420,23 +373,11 @@ def dashboard(bank_id):
     row, qs = load_bank(bank_id)
     if not row:
         return redirect(url_for("index"))
-
     stats = analyze(qs)
-
     c = db()
-    attempts = c.execute(
-        "SELECT COUNT(*) n, COALESCE(SUM(is_correct), 0) ok FROM attempts WHERE bank_id=?",
-        (bank_id,),
-    ).fetchone()
+    attempts = c.execute("SELECT COUNT(*) n, COALESCE(SUM(is_correct), 0) ok FROM attempts WHERE bank_id=?", (bank_id,)).fetchone()
     c.close()
-
-    return render_template(
-        "dashboard.html",
-        bank=row,
-        qs=qs,
-        stats=stats,
-        attempts=attempts,
-    )
+    return render_template("dashboard.html", bank=row, qs=qs, stats=stats, attempts=attempts)
 
 
 @app.route("/quiz/<int:bank_id>", methods=["GET", "POST"])
@@ -445,56 +386,53 @@ def quiz(bank_id):
     if not row or not qs:
         return redirect(url_for("index"))
 
+    bank_total = len(qs)
+
     if request.method == "POST":
         qidx = int(request.form.get("qidx", "0"))
         n_param = int(request.form.get("n", "0"))
-        q = qs[qidx] if 0 <= qidx < len(qs) else None
+        q = qs[qidx] if 0 <= qidx < bank_total else None
 
         if q:
             chosen, correct, is_correct, msg = grade_question(q, request.form)
             c = db()
             c.execute(
                 "INSERT INTO attempts(bank_id,question,chosen,correct,is_correct,created) VALUES(?,?,?,?,?,?)",
-                (
-                    bank_id,
-                    q["question"],
-                    chosen,
-                    correct,
-                    is_correct,
-                    datetime.now().isoformat(timespec="minutes"),
-                ),
+                (bank_id, f"[{qidx + 1}] {q.get('question', '')}", chosen, correct, is_correct, datetime.now().isoformat(timespec="minutes")),
             )
             c.commit()
             c.close()
             flash(msg)
 
-        return redirect(url_for("quiz", bank_id=bank_id, n=n_param + 1))
+        next_n = n_param + 1 if (n_param + 1) < bank_total else n_param
+        return redirect(url_for("quiz", bank_id=bank_id, n=next_n))
 
-    if "quiz_ids" not in session or session.get("quiz_bank") != bank_id:
-        ids = list(range(len(qs)))
-        random.shuffle(ids)
-        session["quiz_ids"] = ids[: min(15, len(ids))]
-        session["quiz_bank"] = bank_id
+    session["quiz_ids"] = list(range(bank_total))
+    session["quiz_bank"] = bank_id
 
-    ids = [i for i in session["quiz_ids"] if 0 <= i < len(qs)]
-    if not ids:
-        ids = list(range(len(qs)))
-
-    idx = int(request.args.get("n", 0))
-    if idx >= len(ids):
+    try:
+        idx = int(request.args.get("n", 0))
+    except ValueError:
         idx = 0
+    idx = max(0, min(idx, bank_total - 1))
+    q = qs[idx]
 
-    qidx = ids[idx]
-    q = qs[qidx]
+    c = db()
+    rows = c.execute("SELECT question, is_correct FROM attempts WHERE bank_id=? ORDER BY id ASC", (bank_id,)).fetchall()
+    c.close()
 
-    return render_template(
-        "quiz.html",
-        bank=row,
-        q=q,
-        qidx=qidx,
-        n=idx,
-        total=len(ids),
-    )
+    status_map = {}
+    for r in rows:
+        q_txt = r["question"] or ""
+        if q_txt.startswith("[") and "]" in q_txt:
+            prefix = q_txt[1:q_txt.find("]")]
+            if prefix.isdigit():
+                q_num_idx = int(prefix) - 1
+                if 0 <= q_num_idx < bank_total:
+                    status_map[q_num_idx] = "ok" if r["is_correct"] else "wrong"
+
+    question_nav = [{"index": i, "number": i + 1, "status": status_map.get(i, "idle")} for i in range(bank_total)]
+    return render_template("quiz.html", bank=row, q=q, qidx=idx, n=idx, total=bank_total, question_nav=question_nav)
 
 
 @app.route("/flashcards/<int:bank_id>")
@@ -510,10 +448,8 @@ def tutor(bank_id):
     row, qs = load_bank(bank_id)
     if not row:
         return redirect(url_for("index"))
-
     answer = None
     selected = None
-
     if request.method == "POST" and qs:
         selected = int(request.form.get("qidx", 0))
         if 0 <= selected < len(qs):
@@ -521,23 +457,10 @@ def tutor(bank_id):
             if q.get("answer"):
                 correct_opt = (q.get("options") or {}).get(q["answer"], "")
                 extra = f": {correct_opt}" if correct_opt else ""
-                answer = (
-                    f"الإجابة المسجلة هي {q['answer']}{extra}. "
-                    "هذا شرح محلي مبني على مفتاح الإجابة في الملف وليس نموذجًا توليديًا."
-                )
+                answer = f"الإجابة المسجلة هي {q['answer']}{extra}. شرح محلي مبني على مفتاح الإجابة."
             else:
-                answer = (
-                    "لا يوجد مفتاح إجابة لهذا السؤال في ملف PDF. "
-                    "أضف Answer Key أو راجع المصدر الدراسي."
-                )
-
-    return render_template(
-        "tutor.html",
-        bank=row,
-        qs=qs,
-        answer=answer,
-        selected=selected,
-    )
+                answer = "لا يوجد مفتاح إجابة لهذا السؤال في ملف PDF."
+    return render_template("tutor.html", bank=row, qs=qs, answer=answer, selected=selected)
 
 
 @app.route("/export/<int:bank_id>")
@@ -545,28 +468,15 @@ def export(bank_id):
     row, qs = load_bank(bank_id)
     if not row:
         return redirect(url_for("index"))
-
     s = io.StringIO()
     w = csv.writer(s)
     w.writerow(["Number", "Type", "Question", "A", "B", "C", "D", "Answer"])
-
     for q in qs:
         opts = q.get("options") or {}
-        w.writerow(
-            [q.get("number", ""), q.get("type", "mcq"), q.get("question", "")]
-            + [opts.get(x, "") for x in "ABCD"]
-            + [q.get("answer", "")]
-        )
-
+        w.writerow([q.get("number", ""), q.get("type", "mcq"), q.get("question", "")] + [opts.get(x, "") for x in "ABCD"] + [q.get("answer", "")])
     mem = io.BytesIO(s.getvalue().encode("utf-8-sig"))
     mem.seek(0)
-
-    return send_file(
-        mem,
-        mimetype="text/csv",
-        as_attachment=True,
-        download_name="BASMA_questions.csv",
-    )
+    return send_file(mem, mimetype="text/csv", as_attachment=True, download_name="BASMA_questions.csv")
 
 
 @app.route("/delete/<int:bank_id>", methods=["POST"])
@@ -583,8 +493,4 @@ def delete(bank_id):
 if __name__ == "__main__":
     db().close()
     print("BASMA is running at http://127.0.0.1:5000")
-    app.run(
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", 5000)),
-        debug=False,
-    )
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=False)
