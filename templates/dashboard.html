@@ -6,14 +6,15 @@
   <title>تحليل البنك - {{ bank["name"] }}</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --panel: #131a26;
-      --panel-2: #192233;
-      --border: #28354d;
-      --text: #e6edf7;
-      --muted: #93a4be;
+      --bg: #080c14;
+      --panel: #101826;
+      --panel-2: #162134;
+      --border: #24344d;
+      --text: #e8eef7;
+      --muted: #8fa2bf;
       --accent: #38bdf8;
       --accent-2: #22c55e;
+      --warn: #f59e0b;
       --danger: #ef4444;
     }
 
@@ -21,117 +22,270 @@
 
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      max-width: 980px;
-      margin: 24px auto;
-      padding: 0 14px 48px;
-      background: radial-gradient(circle at top, #132036 0%, var(--bg) 55%);
+      max-width: 960px;
+      margin: 20px auto;
+      padding: 0 14px 56px;
+      background: radial-gradient(circle at top, #12223a 0%, var(--bg) 58%);
       color: var(--text);
+      line-height: 1.55;
     }
 
     .topbar {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 18px;
-      margin-bottom: 18px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+      margin-bottom: 16px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
     }
 
     .grid-stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
       margin-top: 12px;
     }
 
     .stat-box {
       background: var(--panel-2);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
+      border-radius: 14px;
+      padding: 13px;
     }
 
     .stat-label { font-size: 12px; color: var(--muted); }
-    .stat-val { font-size: 22px; font-weight: 800; margin-top: 6px; color: var(--accent); }
+    .stat-val { font-size: 22px; font-weight: 800; margin-top: 4px; color: var(--accent); }
 
     .actions {
       display: flex;
-      gap: 10px;
+      gap: 9px;
       flex-wrap: wrap;
       margin-top: 14px;
     }
 
     button, .btn {
       background: linear-gradient(135deg, #16a34a, #22c55e);
-      color: #06180d;
+      color: #05160c;
       font-weight: 700;
       border: 0;
-      padding: 10px 16px;
-      border-radius: 10px;
+      padding: 10px 15px;
+      border-radius: 11px;
       text-decoration: none;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      font-size: 14px;
+      transition: transform 0.15s ease, filter 0.15s ease;
     }
 
-    .btn-secondary {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-
-    .btn-danger {
-      background: rgba(239, 68, 68, 0.16);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.55);
-    }
+    button:hover, .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn-secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5); }
 
     .flash {
       background: rgba(34, 197, 94, 0.14);
       border: 1px solid rgba(34, 197, 94, 0.55);
       padding: 11px 14px;
-      border-radius: 10px;
+      border-radius: 12px;
       margin-bottom: 14px;
     }
 
-    .pill-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 10px;
-    }
-
+    .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .pill {
       background: var(--panel-2);
       border: 1px solid var(--border);
-      padding: 6px 12px;
+      padding: 6px 11px;
       border-radius: 999px;
       font-size: 13px;
     }
 
-    table {
+    /* تبويبات شفرة البنك */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 12px 0 14px;
+    }
+
+    .tab-btn {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: #bae6fd;
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .filter-input {
       width: 100%;
-      border-collapse: collapse;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      margin-bottom: 12px;
       font-size: 14px;
     }
 
-    th, td {
-      padding: 9px 10px;
-      border-bottom: 1px solid rgba(40, 53, 77, 0.55);
-      text-align: right;
+    /* بطاقات Lift */
+    .lift-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 10px;
     }
 
-    th { color: var(--muted); }
+    .lift-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px;
+    }
+
+    .lift-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .word-ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-weight: 800;
+      font-size: 15px;
+      color: #f8fafc;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      white-space: nowrap;
+    }
+
+    .bar {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+      margin: 9px 0 7px;
+    }
+
+    .bar > i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+    }
+
+    .meta-ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* بطاقات روابط السؤال -> الإجابة */
+    .cue-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 9px;
+    }
+
+    .cue-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .cue-flow {
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .cue-flow .stem { color: #7dd3fc; }
+    .cue-flow .arrow { color: var(--warn); }
+    .cue-flow .ans { color: #86efac; }
+
+    /* مراسي الصور والمجموعات */
+    details.clean-details {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 10px 13px;
+      margin-bottom: 9px;
+    }
+
+    details.clean-details summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .hook-body {
+      margin-top: 8px;
+      font-size: 13.5px;
+      color: #cbd5e1;
+      direction: ltr;
+      unicode-bidi: isolate;
+      text-align: left;
+    }
+
+    .dup-row {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 13px;
+      margin-bottom: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .dup-link {
+      direction: ltr;
+      unicode-bidi: isolate;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 12.5px;
+    }
+
     a { color: var(--accent); text-decoration: none; }
     h3, h4 { margin-top: 0; }
   </style>
@@ -143,7 +297,7 @@
       <h2 style="margin: 6px 0 0;">{{ bank["name"] }}</h2>
     </div>
     <div style="color: var(--muted); font-size: 13px;">
-      تاريخ الرفع: {{ bank["created"] }} | إجمالي الأسئلة: <strong>{{ stats.get("total", 0) }}</strong>
+      {{ bank["created"] }} | <strong>{{ stats.get("total", 0) }}</strong> سؤال
     </div>
   </div>
 
@@ -154,7 +308,7 @@
   {% endwith %}
 
   <section class="card">
-    <h3>ملخص البنك والتحكم</h3>
+    <h3>ملخص البنك</h3>
     <div class="grid-stats">
       <div class="stat-box">
         <div class="stat-label">إجمالي الأسئلة</div>
@@ -165,11 +319,11 @@
         <div class="stat-val">{{ stats.get("with_answers", 0) }}</div>
       </div>
       <div class="stat-box">
-        <div class="stat-label">إجمالي المحاولات</div>
+        <div class="stat-label">المحاولات</div>
         <div class="stat-val">{{ attempts["n"] if attempts else 0 }}</div>
       </div>
       <div class="stat-box">
-        <div class="stat-label">الإجابات الصحيحة</div>
+        <div class="stat-label">الصحيح</div>
         <div class="stat-val">{{ attempts["ok"] if attempts else 0 }}</div>
       </div>
     </div>
@@ -177,7 +331,7 @@
     {% if stats.get("by_type") %}
       <div class="pill-row">
         {% for k, v in stats["by_type"].items() %}
-          <span class="pill">النوع <strong>{{ k }}</strong>: {{ v }}</span>
+          <span class="pill"><span class="word-ltr">{{ k }}</span>: {{ v }}</span>
         {% endfor %}
       </div>
     {% endif %}
@@ -193,6 +347,103 @@
     </div>
   </section>
 
+  {% set sc = stats.get("shortcuts", {}) %}
+  {% set tf = sc.get("tf_polarity_hints", {}) %}
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div>
+        <h3 style="margin:0;">شفرة البنك (مراجعة سريعة)</h3>
+        <div style="font-size:12.5px; color:var(--muted);">مؤشرات إحصائية للمساعدة في الحفظ — لا تغني عن الفهم</div>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" onclick="switchTab('lifts', this)">كلمات Lift ({{ (sc.get("keyword_lifts") or []) | length }})</button>
+      <button type="button" class="tab-btn" onclick="switchTab('cues', this)">روابط السؤال ← الإجابة ({{ (sc.get("stem_cues") or []) | length }})</button>
+      {% if tf.get("total", 0) > 0 %}
+        <button type="button" class="tab-btn" onclick="switchTab('tf', this)">إشارات T/F</button>
+      {% endif %}
+      <button type="button" class="tab-btn" onclick="switchTab('hooks', this)">مراسي الصور ({{ (sc.get("visual_hooks") or []) | length }})</button>
+    </div>
+
+    <input id="shortcutFilter" class="filter-input" type="text" placeholder="ابحث عن كلمة أو مصطلح داخل الشفرة (مثل: search, cost, regression)..." oninput="filterShortcuts()">
+
+    <div id="tab-lifts" class="tab-panel active">
+      {% if sc.get("keyword_lifts") %}
+        <div class="lift-grid">
+          {% for item in sc["keyword_lifts"] %}
+            <div class="lift-card filterable" data-search="{{ item['word'] }} {{ ' '.join(item['examples']) }}">
+              <div class="lift-top">
+                <span class="word-ltr">{{ item["word"] }}</span>
+                <span class="badge">{{ item["precision"] }}% دقة</span>
+              </div>
+              <div class="bar"><i style="width: {{ item['precision'] }}%;"></i></div>
+              <div class="meta-ltr">Lift {{ item["lift"] }}x · {{ item["correct_hits"] }} ok / {{ item["wrong_hits"] }} bad</div>
+              <div class="meta-ltr" style="margin-top:4px;">{{ item["examples"] | join(", ") }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="color:var(--muted); margin:0;">لا توجد كلمات ذات Lift واضح في هذا البنك.</p>
+      {% endif %}
+    </div>
+
+    <div id="tab-cues" class="tab-panel">
+      {% if sc.get("stem_cues") %}
+        <div class="cue-list">
+          {% for cue in sc["stem_cues"] %}
+            <div class="cue-item filterable" data-search="{{ cue['stem'] }} {{ cue['answer'] }} {{ ' '.join(cue['examples']) }}">
+              <div class="cue-flow">
+                <span class="stem">{{ cue["stem"] }}</span>
+                <span class="arrow">→</span>
+                <span class="ans">{{ cue["answer"] }}</span>
+              </div>
+              <div class="meta-ltr">{{ cue["count"] }}x · {{ cue["examples"] | join(", ") }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="color:var(--muted); margin:0;">لا توجد روابط متكررة كافية بعد.</p>
+      {% endif %}
+    </div>
+
+    {% if tf.get("total", 0) > 0 %}
+      <div id="tab-tf" class="tab-panel">
+        <div class="grid-stats">
+          <div class="stat-box">
+            <div class="stat-label">كلمات مطلقة → TRUE</div>
+            <div class="stat-val">{{ tf.get("absolutes_true", 0) }}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">كلمات مطلقة → FALSE</div>
+            <div class="stat-val" style="color:var(--danger);">{{ tf.get("absolutes_false", 0) }}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">كلمات مرنة → TRUE</div>
+            <div class="stat-val" style="color:var(--accent-2);">{{ tf.get("soft_true", 0) }}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">كلمات مرنة → FALSE</div>
+            <div class="stat-val" style="color:var(--warn);">{{ tf.get("soft_false", 0) }}</div>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+
+    <div id="tab-hooks" class="tab-panel">
+      {% if sc.get("visual_hooks") %}
+        {% for vh in sc["visual_hooks"] %}
+          <details class="clean-details filterable" data-search="{{ vh['number'] }} {{ vh['hook'] }}">
+            <summary><span class="word-ltr">{{ vh["number"] }}</span> — عرض المرساة السريعة</summary>
+            <div class="hook-body">{{ vh["hook"] }}</div>
+          </details>
+        {% endfor %}
+      {% else %}
+        <p style="color:var(--muted); margin:0;">لا توجد مراسي صور مسجلة في هذا البنك.</p>
+      {% endif %}
+    </div>
+  </section>
+
   {% if stats.get("distribution") %}
     <section class="card">
       <h3>توزيع اختيارات MCQ الصحيحة</h3>
@@ -201,108 +452,62 @@
           <span class="pill"><strong>{{ k }}</strong>: {{ v }}</span>
         {% endfor %}
       </div>
-      <p style="color: var(--muted); margin: 12px 0 0; font-size: 14px;">
-        الإجابة الأطول هي الصحيحة: <strong>{{ stats.get("longest", 0) }}</strong> | الأطول بشكل فريد: <strong>{{ stats.get("unique_longest", 0) }}</strong>
+      <p style="color: var(--muted); margin: 12px 0 0; font-size: 13.5px;">
+        الأطول هي الصحيحة: <strong>{{ stats.get("longest", 0) }}</strong> | الأطول بشكل فريد: <strong>{{ stats.get("unique_longest", 0) }}</strong>
       </p>
     </section>
   {% endif %}
 
   <section class="card">
-    <h3>الموضوعات والكلمات المتكررة</h3>
+    <h3>الكلمات الأكثر تكرارًا في الأسئلة</h3>
     {% if stats.get("topics") %}
       <div class="pill-row">
         {% for word, count in stats["topics"] %}
-          <span class="pill"><strong>{{ word }}</strong> ({{ count }})</span>
+          <span class="pill"><span class="word-ltr">{{ word }}</span> ({{ count }})</span>
         {% endfor %}
       </div>
     {% else %}
-      <p style="color: var(--muted); margin: 0;">لا توجد كلمات كافية للتحليل.</p>
-    {% endif %}
-  </section>
-
-  {% set sc = stats.get("shortcuts", {}) %}
-  <section class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-      <h3 style="margin:0;">شفرة البنك وثغرات البصمجة (مراجعة سريعة)</h3>
-      <span style="font-size:12px; color:var(--muted);">إشارة إحصائية للمراجعة فقط — لا تغني عن الفهم</span>
-    </div>
-
-    <h4 style="margin: 14px 0 8px;">1) كلمات تميل للإجابة الصحيحة (MCQ Lift)</h4>
-    {% if sc.get("keyword_lifts") %}
-      <div style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr>
-              <th>الكلمة</th>
-              <th>الدقة</th>
-              <th>Lift</th>
-              <th>صح / غلط</th>
-              <th>أمثلة</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in sc["keyword_lifts"] %}
-              <tr>
-                <td><strong>{{ item["word"] }}</strong></td>
-                <td>{{ item["precision"] }}%</td>
-                <td>{{ item["lift"] }}x</td>
-                <td>{{ item["correct_hits"] }} / {{ item["wrong_hits"] }}</td>
-                <td style="color:var(--muted);">{{ item["examples"] | join(", ") }}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% else %}
-      <p style="color:var(--muted); margin:6px 0;">لا توجد كلمات ذات Lift واضح في هذا البنك.</p>
-    {% endif %}
-
-    <h4 style="margin: 18px 0 8px;">2) مفاتيح الربط (كلمة في السؤال ← كلمة في الإجابة)</h4>
-    {% if sc.get("stem_cues") %}
-      <ul style="margin:0; padding-right:18px; line-height:1.8;">
-        {% for cue in sc["stem_cues"] %}
-          <li>
-            <strong>{{ cue["stem"] }}</strong> ← <strong>{{ cue["answer"] }}</strong>
-            <span style="color:var(--muted);">(تكرر {{ cue["count"] }}× | {{ cue["examples"] | join(", ") }})</span>
-          </li>
-        {% endfor %}
-      </ul>
-    {% else %}
-      <p style="color:var(--muted); margin:6px 0;">لا توجد روابط متكررة كافية بعد.</p>
-    {% endif %}
-
-    {% set tf = sc.get("tf_polarity_hints", {}) %}
-    {% if tf.get("total", 0) > 0 %}
-      <h4 style="margin: 18px 0 8px;">3) إشارات True / False</h4>
-      <ul style="margin:0; padding-right:18px; line-height:1.8;">
-        <li>كلمات مطلقة (always/never/only/must/all): TRUE = {{ tf.get("absolutes_true", 0) }} | FALSE = {{ tf.get("absolutes_false", 0) }}</li>
-        <li>كلمات مرنة (generally/often/may/usually): TRUE = {{ tf.get("soft_true", 0) }} | FALSE = {{ tf.get("soft_false", 0) }}</li>
-      </ul>
-    {% endif %}
-
-    {% if sc.get("visual_hooks") %}
-      <h4 style="margin: 18px 0 8px;">4) مراسي حفظ سريعة للأسئلة الشرحية والصور</h4>
-      <ul style="margin:0; padding-right:18px; line-height:1.8;">
-        {% for vh in sc["visual_hooks"] %}
-          <li><strong>{{ vh["number"] }}:</strong> {{ vh["hook"] }}</li>
-        {% endfor %}
-      </ul>
+      <p style="color: var(--muted); margin: 0;">لا توجد كلمات كافية.</p>
     {% endif %}
   </section>
 
   {% if stats.get("duplicates") %}
     <section class="card">
-      <h3>الأسئلة المتشابهة ({{ stats["duplicates"] | length }} مجموعة)</h3>
-      <ul style="margin:0; padding-right:18px; line-height:1.8;">
-        {% for grp in stats["duplicates"] %}
-          <li>
-            {% for idx in grp %}
-              <a href="{{ url_for('quiz', bank_id=bank['id'], n=idx) }}">#{{ idx + 1 }} ({{ qs[idx].get('number', '') }})</a>{% if not loop.last %}، {% endif %}
-            {% endfor %}
-          </li>
-        {% endfor %}
-      </ul>
+      <details class="clean-details" style="margin:0; background:transparent; border:0; padding:0;">
+        <summary style="font-size:17px;">الأسئلة المتشابهة ({{ stats["duplicates"] | length }} مجموعة)</summary>
+        <div style="margin-top:12px;">
+          {% for grp in stats["duplicates"] %}
+            <div class="dup-row">
+              <span style="color:var(--muted); font-size:13px;">مجموعة {{ loop.index }}:</span>
+              {% for idx in grp %}
+                <a class="dup-link" href="{{ url_for('quiz', bank_id=bank['id'], n=idx) }}">#{{ idx + 1 }} ({{ qs[idx].get('number', '') }})</a>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      </details>
     </section>
   {% endif %}
+
+  <script>
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      const panel = document.getElementById("tab-" + name);
+      if (panel) panel.classList.add("active");
+      if (btn) btn.classList.add("active");
+      filterShortcuts();
+    }
+
+    function filterShortcuts() {
+      const q = (document.getElementById("shortcutFilter")?.value || "").trim().toLowerCase();
+      const activePanel = document.querySelector(".tab-panel.active");
+      if (!activePanel) return;
+      activePanel.querySelectorAll(".filterable").forEach(el => {
+        const hay = (el.dataset.search || el.textContent || "").toLowerCase();
+        el.style.display = (!q || hay.includes(q)) ? "" : "none";
+      });
+    }
+  </script>
 </body>
 </html>
