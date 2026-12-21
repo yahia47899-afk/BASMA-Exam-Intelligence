@@ -1,94 +1,312 @@
-{% extends "base.html" %}
-{% block body %}
-<style>
-.quiz-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
-.progress-track{height:9px;background:#263a53;border-radius:20px;overflow:hidden;margin:14px 0 22px}
-.progress-fill{height:100%;background:var(--gold);border-radius:20px}
-.quiz-question{font-size:21px;line-height:1.9;margin:18px 0}
-.quiz-option{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0;cursor:pointer;line-height:1.8}
-.quiz-option input{width:auto;flex:0 0 auto;margin:5px 0 0;accent-color:var(--gold)}
-.quiz-option:has(input:checked){border-color:var(--gold);background:#20334a}
-.feedback{padding:14px;border-radius:12px;margin:16px 0;border:1px solid var(--line);line-height:1.8}
-.feedback.good{background:#17372f;border-color:#28785d}.feedback.bad{background:#40252d;border-color:#884453}.feedback.neutral{background:#26364a}
-.result-number{font-size:30px;color:var(--gold);font-weight:800}
-.review-item{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;line-height:1.9}
-.quiz-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
-</style>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>اختبار - {{ bank["name"] }}</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #192233;
+      --border: #28354d;
+      --text: #e6edf7;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+    }
 
-<section class="panel">
-  <div class="quiz-head">
-    <span class="pill">PRACTICE MODE</span>
-    <span class="muted">{{ bank.name }}</span>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 920px;
+      margin: 24px auto;
+      padding: 0 14px 40px;
+      background: radial-gradient(circle at top, #132036 0%, var(--bg) 55%);
+      color: var(--text);
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .nav-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .nav-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+
+    .legend span::before {
+      content: "";
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-left: 5px;
+      vertical-align: middle;
+    }
+    .lg-cur::before { background: var(--accent); }
+    .lg-ok::before { background: var(--accent-2); }
+    .lg-bad::before { background: var(--danger); }
+    .lg-idle::before { background: var(--panel-2); border: 1px solid var(--border); }
+
+    .q-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+      gap: 8px;
+    }
+
+    .q-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      border-radius: 11px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 14px;
+      text-decoration: none;
+      overflow: hidden;
+      transition: transform 0.18s ease, box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+    }
+
+    .q-box::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 20%, rgba(255,255,255,0.16) 50%, transparent 80%);
+      transform: translateX(-120%);
+      transition: transform 0.45s ease;
+    }
+
+    .q-box:hover {
+      transform: translateY(-3px) scale(1.04);
+      border-color: var(--accent);
+      box-shadow: 0 8px 18px rgba(56, 189, 248, 0.22);
+    }
+
+    .q-box:hover::after {
+      transform: translateX(120%);
+    }
+
+    .q-box.is-ok {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.65);
+      color: #86efac;
+    }
+
+    .q-box.is-wrong {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #fca5a5;
+    }
+
+    .q-box.is-current {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      border-color: #bae6fd;
+      color: #061322;
+      transform: scale(1.07);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28), 0 10px 22px rgba(56, 189, 248, 0.38);
+      animation: pulseBox 1.8s infinite ease-in-out;
+    }
+
+    @keyframes pulseBox {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25), 0 8px 18px rgba(56, 189, 248, 0.32); }
+      50% { box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.12), 0 12px 26px rgba(56, 189, 248, 0.5); }
+    }
+
+    .card {
+      background: var(--panel);
+      padding: 20px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      animation: fadeSlide 0.25s ease;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .flash {
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.55);
+      padding: 11px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+
+    img { max-width: 100%; border-radius: 10px; margin: 12px 0; border: 1px solid var(--border); }
+    .row { display: flex; gap: 10px; align-items: center; margin: 9px 0; flex-wrap: wrap; }
+    input[type="text"], textarea, select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button, .btn-link {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      color: #06180d;
+      font-weight: 700;
+      border: 0;
+      padding: 10px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    button:hover, .btn-link:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn-secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <a href="{{ url_for('dashboard', bank_id=bank['id']) }}">العودة للتحليل</a>
+      <span> | {{ bank["name"] }}</span>
+    </div>
+    <div>سؤال <strong>{{ n + 1 }}</strong> من <strong>{{ total }}</strong> | النوع: <strong>{{ q.get("type", "mcq") }}</strong></div>
   </div>
 
-  {% if result %}
-    <h1>انتهى الامتحان 🎉</h1>
-    <p class="muted">دي نتيجتك في كل أسئلة البنك.</p>
-    <div class="grid" style="margin:20px 0">
-      <div class="stat"><span class="muted">النتيجة</span><b class="result-number">{{ result.percent }}%</b></div>
-      <div class="stat"><span class="muted">إجابات صحيحة</span><b>{{ result.correct }}</b></div>
-      <div class="stat"><span class="muted">إجابات خاطئة</span><b>{{ result.wrong }}</b></div>
-      <div class="stat"><span class="muted">بدون مفتاح إجابة</span><b>{{ result.unavailable }}</b></div>
+  <div class="nav-panel">
+    <div class="nav-header">
+      <strong>خريطة أرقام الأسئلة (1 - {{ total }})</strong>
+      <div class="legend">
+        <span class="lg-cur">الحالي</span>
+        <span class="lg-ok">صحيح</span>
+        <span class="lg-bad">خطأ/مراجعة</span>
+        <span class="lg-idle">لم يُحل</span>
+      </div>
     </div>
-    <p class="muted">عدد أسئلة البنك: {{ result.total }} — تمت الإجابة عن: {{ result.answered }} — الأسئلة التي أمكن تصحيحها: {{ result.scored }}</p>
 
-    <h2 style="margin-top:26px">مراجعة الإجابات الخاطئة</h2>
-    {% if review %}
-      {% for item in review %}
-        <div class="review-item">
-          <b>{{ loop.index }}. {{ item.question }}</b>
-          <div style="color:#f0a0a9">إجابتك: {{ item.chosen }}{% if item.chosen_text %} — {{ item.chosen_text }}{% endif %}</div>
-          <div style="color:#83d9b4">الإجابة الصحيحة: {{ item.correct }}{% if item.correct_text %} — {{ item.correct_text }}{% endif %}</div>
-        </div>
+    <div class="q-grid">
+      {% for item in question_nav %}
+        <a
+          href="{{ url_for('quiz', bank_id=bank['id'], n=item['index']) }}"
+          class="q-box {% if item['index'] == n %}is-current{% elif item['status'] == 'ok' %}is-ok{% elif item['status'] == 'wrong' %}is-wrong{% endif %}"
+          title="الذهاب إلى السؤال {{ item['number'] }}"
+        >
+          {{ item["number"] }}
+        </a>
       {% endfor %}
-    {% else %}
-      <div class="feedback good">ممتاز! مفيش إجابات خاطئة في الأسئلة اللي لها مفتاح إجابة.</div>
+    </div>
+  </div>
+
+  {% with msgs = get_flashed_messages() %}
+    {% if msgs %}
+      {% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  {% if q %}
+  <div class="card">
+    <h3>السؤال {{ n + 1 }} ({{ q.get("number", "") }}) — {{ q.get("question", "") }}</h3>
+
+    {% if q.get("image") %}
+      <img src="{{ url_for('static', filename=q['image']) }}" alt="صورة السؤال">
     {% endif %}
 
-    <form method="post" class="quiz-actions">
-      <button type="submit" name="action" value="restart">ابدأ امتحان جديد</button>
-      <a class="btn secondary" href="{{ url_for('dashboard', bank_id=bank.id) }}">العودة للتحليل</a>
-    </form>
+    <form method="post">
+      <input type="hidden" name="qidx" value="{{ qidx }}">
+      <input type="hidden" name="n" value="{{ n }}">
 
-  {% elif q %}
-    <div class="quiz-head" style="margin-top:18px">
-      <h1>امتحان تجريبي</h1>
-      <span class="muted">السؤال {{ n + 1 }} من {{ total }}</span>
-    </div>
-    <div class="progress-track"><div class="progress-fill" style="width:{{ ((n + (1 if saved else 0)) / total * 100) if total else 0 }}%"></div></div>
-    <h2 class="quiz-question">{{ q.question }}</h2>
-
-    {% if not saved %}
-      <form method="post">
-        <input type="hidden" name="qidx" value="{{ qidx }}">
-        {% for k, v in q.options.items()|sort %}
-          <label class="quiz-option"><input type="radio" name="choice" value="{{ k }}" required><span><b>{{ k }}.</b> {{ v }}</span></label>
+      {% if q.get("type", "mcq") == "mcq" %}
+        {% for k, v in (q.get("options") or {}).items() %}
+          <label class="row">
+            <input type="radio" name="choice" value="{{ k }}" required>
+            <span><strong>{{ k }})</strong> {{ v }}</span>
+          </label>
         {% endfor %}
-        <div class="quiz-actions"><button type="submit" name="action" value="answer">تأكيد الإجابة وتصحيحها</button></div>
-      </form>
-    {% else %}
-      {% for k, v in q.options.items()|sort %}
-        <div class="quiz-option" style="cursor:default;{% if saved.correct and k == saved.correct %}border-color:#28785d;background:#17372f{% elif k == saved.chosen and saved.is_correct == 0 %}border-color:#884453;background:#40252d{% endif %}">
-          <span><b>{{ k }}.</b> {{ v }}{% if saved.correct and k == saved.correct %} ✓{% elif k == saved.chosen and saved.is_correct == 0 %} ✕{% endif %}</span>
-        </div>
-      {% endfor %}
-      {% if saved.is_correct == 1 %}
-        <div class="feedback good"><b>إجابة صحيحة! ✓</b> أحسنت، كمل للسؤال التالي.</div>
-      {% elif saved.is_correct == 0 %}
-        <div class="feedback bad"><b>إجابة غير صحيحة.</b><br>إجابتك: {{ saved.chosen }}{% if q.options.get(saved.chosen) %} — {{ q.options.get(saved.chosen) }}{% endif %}<br>الإجابة الصحيحة: {{ saved.correct }}{% if q.options.get(saved.correct) %} — {{ q.options.get(saved.correct) }}{% endif %}</div>
-      {% else %}
-        <div class="feedback neutral">تم تسجيل إجابتك، لكن السؤال ده مفيش له مفتاح إجابة في الملف، لذلك مش هيتحسب صح أو غلط.</div>
-      {% endif %}
-      <form method="post" class="quiz-actions">
-        <button type="submit" name="action" value="next">{% if n + 1 == total %}عرض النتيجة النهائية{% else %}السؤال التالي ←{% endif %}</button>
-      </form>
-    {% endif %}
-  {% else %}
-    <p>مفيش أسئلة متاحة في البنك ده.</p>
-  {% endif %}
 
-  {% if not result %}
-    <p style="margin-top:24px"><a href="{{ url_for('dashboard', bank_id=bank.id) }}">العودة للتحليل</a></p>
+      {% elif q.get("type") == "matching" %}
+        {% for item in (q.get("items") or []) %}
+          <div class="row">
+            <label style="min-width: 90px;">البند {{ item }}</label>
+            <select name="match_{{ item }}" style="max-width: 180px;">
+              <option value="">اختر...</option>
+              {% for ch in (q.get("choices") or ["A","B","C","D","E"]) %}
+                <option value="{{ ch }}">{{ ch }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endfor %}
+
+      {% elif q.get("type") in ("search_problem", "tree_traversal") %}
+        <div class="row"><input type="text" name="initial_state" placeholder="Initial state"></div>
+        <div class="row"><input type="text" name="goal_state" placeholder="Goal state"></div>
+        <div class="row"><input type="text" name="path_cost" placeholder="Path cost / Total cost"></div>
+        <div class="row"><input type="text" name="path" placeholder="Path"></div>
+        <div class="row"><input type="text" name="bfs" placeholder="BFS order"></div>
+        <div class="row"><input type="text" name="dfs" placeholder="DFS order"></div>
+
+      {% else %}
+        <div class="row">
+          <textarea name="essay_answer" rows="4" placeholder="اكتب إجابتك أو شرحك هنا..."></textarea>
+        </div>
+        {% if q.get("answer") %}
+          <details style="margin: 10px 0;">
+            <summary>عرض الإجابة المرجعية</summary>
+            <p>{{ q["answer"] }}</p>
+          </details>
+        {% endif %}
+        <div class="row">
+          <label>تقييمك الذاتي:</label>
+          <select name="self_grade" style="max-width: 200px;">
+            <option value="1">صحيحة</option>
+            <option value="0">تحتاج مراجعة</option>
+          </select>
+        </div>
+      {% endif %}
+
+      <div class="row" style="margin-top: 16px;">
+        <button type="submit">تسجيل والمتابعة</button>
+        {% if n > 0 %}
+          <a class="btn-link btn-secondary" href="{{ url_for('quiz', bank_id=bank['id'], n=n - 1) }}">السابق</a>
+        {% endif %}
+        {% if n + 1 < total %}
+          <a class="btn-link btn-secondary" href="{{ url_for('quiz', bank_id=bank['id'], n=n + 1) }}">التالي</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
   {% endif %}
-</section>
-{% endblock %}
+</body>
+</html>
